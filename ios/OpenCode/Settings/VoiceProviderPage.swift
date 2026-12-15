@@ -46,6 +46,18 @@ struct VoiceProviderDetailPage: View {
 
   private var catalog: VoiceProviderCatalog { store.providerCatalog }
 
+  /// Whether the "Other Providers" section has anything to show: another
+  /// ready provider, a server that can't run calls, or — off the App Store
+  /// build and off a local setup — the phone's OpenAI account. A fully local
+  /// setup with nothing else to switch to drops the section.
+  private var showsOtherProviders: Bool {
+    if !catalog.others.isEmpty || !catalog.unavailable.isEmpty { return true }
+#if !APP_STORE
+    if catalog.active.place != .phone, !store.isLocalVoice { return true }
+#endif
+    return false
+  }
+
   var body: some View {
     let active = catalog.active
     List {
@@ -73,41 +85,43 @@ struct VoiceProviderDetailPage: View {
       } footer: {
         Text("When \(active.placeName) isn’t ready, calls use another provider that is.")
       }
-      Section("Other Providers") {
-        ForEach(catalog.others) { other in
-          VoiceProviderListRow(option: other, showsStatus: false) {
-            Button("Use") { use(other) }
-              .buttonStyle(.bordered)
-              .buttonBorderShape(.capsule)
-              .controlSize(.small)
-              .frame(minHeight: 44)
-              .accessibilityLabel("Use \(other.name)")
-              .accessibilityIdentifier("voice-provider-use")
+      if showsOtherProviders {
+        Section("Other Providers") {
+          ForEach(catalog.others) { other in
+            VoiceProviderListRow(option: other, showsStatus: false) {
+              Button("Use") { use(other) }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Use \(other.name)")
+                .accessibilityIdentifier("voice-provider-use")
+            }
           }
-        }
 #if !APP_STORE
-        if active.place != .phone {
-          accountLink {
-            VoiceProviderListRow(option: catalog.account, showsStatus: catalog.account.isReady) {
-              if !catalog.account.isReady {
-                Text("Set Up")
-                  .foregroundStyle(.secondary)
+          if active.place != .phone, !store.isLocalVoice {
+            accountLink {
+              VoiceProviderListRow(option: catalog.account, showsStatus: catalog.account.isReady) {
+                if !catalog.account.isReady {
+                  Text("Set Up")
+                    .foregroundStyle(.secondary)
+                }
               }
             }
           }
-        }
 #endif
-        if !catalog.unavailable.isEmpty {
-          DisclosureGroup(isExpanded: $showsUnavailable) {
-            ForEach(catalog.unavailable) { other in
-              VoiceProviderListRow(option: other) { EmptyView() }
+          if !catalog.unavailable.isEmpty {
+            DisclosureGroup(isExpanded: $showsUnavailable) {
+              ForEach(catalog.unavailable) { other in
+                VoiceProviderListRow(option: other) { EmptyView() }
+              }
+            } label: {
+              Text("\(catalog.unavailable.count) Not Available")
+                .foregroundStyle(.secondary)
+                .padding(.leading, VoiceProviderTunables.listTile.value + 12)
             }
-          } label: {
-            Text("\(catalog.unavailable.count) Not Available")
-              .foregroundStyle(.secondary)
-              .padding(.leading, VoiceProviderTunables.listTile.value + 12)
+            .accessibilityIdentifier("voice-provider-unavailable")
           }
-          .accessibilityIdentifier("voice-provider-unavailable")
         }
       }
     }

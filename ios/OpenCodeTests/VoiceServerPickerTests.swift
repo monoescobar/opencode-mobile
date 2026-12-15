@@ -284,6 +284,41 @@ struct VoiceServerPickerTests {
     #expect(settings.keySource == .phone(.openAI))
   }
 
+  /// A broker that renamed all its OpenAI models under one shared name
+  /// ("Local Voice") runs calls entirely on itself: the key row and footer
+  /// name it, the Model row shows its model names, and `isLocalVoice` —
+  /// what Settings reads to drop the cloud-only options — is true. One
+  /// renamed model, or names sharing no leading word, keeps the provider's
+  /// own name and the cloud options.
+  @Test func aRenamedCatalogNamesTheKeyAndMarksTheSetupLocal() {
+    resetSharedState()
+    defer { resetSharedState() }
+    save([server])
+    let live = ServerVoiceModel(model: "gpt-live-1.1", name: "Local Voice (live)", provider: "openai", available: true)
+    let realtime = ServerVoiceModel(model: "gpt-realtime-2.1", name: "Local Voice (realtime)", provider: "openai", available: true)
+    let settings = VoiceSettingsFeature.State(server: server)
+    settings.$voiceModelsByServer.withLock { $0 = [server.persistenceID: .listed([live, realtime])] }
+
+    #expect(settings.isLocalVoice)
+    #expect(settings.keySource == .server(providerName: "Local Voice"))
+    #expect(settings.keyRowTitle == "Key on Your Server")
+    #expect(settings.keyBadgeTitle == "Local Voice")
+    #expect(settings.keySource.footer == "Calls use your server’s Local Voice key.")
+    #expect(settings.modelRowValue == "Local Voice (live)")
+    #expect(settings.providerCatalog.active.title == "Local Voice")
+
+    settings.$voiceModelsByServer.withLock { $0[server.persistenceID] = .listed([live]) }
+    #expect(!settings.isLocalVoice, "One renamed model names nothing in common")
+    #expect(settings.keySource == .server(providerName: "OpenAI"))
+
+    settings.$voiceModelsByServer.withLock { $0[server.persistenceID] = .listed([
+      live,
+      ServerVoiceModel(model: "gpt-realtime-2.1", name: "Studio Realtime", provider: "openai", available: true),
+    ]) }
+    #expect(!settings.isLocalVoice, "Names sharing no leading word")
+    #expect(settings.keySource == .server(providerName: "OpenAI"))
+  }
+
   // MARK: The choice
 
   /// Home saves Voice Server and asks the server it names whether it brokers

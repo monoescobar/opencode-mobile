@@ -49,6 +49,14 @@ struct VoiceSettingsFeature {
       return voiceModelsByServer[server.persistenceID]?.models ?? []
     }
 
+    /// Whether the brokered server renamed its voice models under one name —
+    /// a fully local setup (whisper STT, a local LLM, Piper TTS, or Moshi),
+    /// zero cloud calls. The cloud-only options (the voice picker, Grok Voice,
+    /// the phone's OpenAI key) drop out of Settings when it's true.
+    var isLocalVoice: Bool {
+      ServerVoiceModels.sharedListedName(.openAI, in: brokeredModels) != nil
+    }
+
     /// The model alone while Voice Provider names who runs it: the name the
     /// server gives it when it renamed it ("Local Voice (live)"), else the
     /// engine's own title.
@@ -561,7 +569,11 @@ struct AdvancedSettingsView: View {
         }
 #endif
       }
-      voicePickerRow
+      // A local server speaks with its own voice (Piper, Moshi); the cloud
+      // voice picker has nothing to offer it.
+      if !store.isLocalVoice {
+        voicePickerRow
+      }
       if store.showsDelegatorRow {
         VoiceDelegatorSettingsRow(store: store, send: send)
       }
@@ -610,7 +622,7 @@ struct AdvancedSettingsView: View {
 
   private var modelRow: some View {
     Menu {
-      ForEach(VoiceProvider.callable) { provider in
+      ForEach(modelPickerProviders) { provider in
         Section(modelSectionTitle(provider)) {
           Picker(
             modelSectionTitle(provider),
@@ -666,6 +678,12 @@ struct AdvancedSettingsView: View {
     .accessibilityLabel("Voice Model")
     .accessibilityValue(store.modelRowValue)
     .accessibilityIdentifier("voice-model-picker")
+  }
+
+  /// The providers the Model picker offers. A fully local setup offers only
+  /// the brokered server's own models; cloud providers (Grok Voice) drop out.
+  private var modelPickerProviders: [VoiceProvider] {
+    store.isLocalVoice ? VoiceProvider.callable.filter { $0 == .openAI } : VoiceProvider.callable
   }
 
   /// The picker's section for `provider`: the name the server gives its
